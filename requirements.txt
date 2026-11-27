@@ -1,0 +1,5 @@
+kurigram>=2.2.23
+tgcrypto
+python-dotenv
+fastapi
+uvicorn
