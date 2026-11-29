@@ -1,5 +1,21 @@
-kurigram>=2.2.28
+# Generated from uv.lock, do not edit. Change pyproject.toml, then run:
+#   uv lock && uv export --frozen --no-hashes --no-emit-project --no-header --no-annotate --no-dev -o requirements.txt
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+fastapi==0.165.0
+h11==0.16.0
+idna==3.20
 kuricrypt==0.1.2
-python-dotenv
-fastapi
-uvicorn
+kurigram==2.2.28
+opentelemetry-api==1.45.2
+pyaes==1.6.1
+pydantic==2.14.4
+pydantic-core==2.50.5
+python-dotenv==1.2.4
+python-socks==3.2.2
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+uvicorn==0.55.0
