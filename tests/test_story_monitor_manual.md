@@ -2,7 +2,7 @@
 
 ## Oldindan tayyorlash
 
-1. Dependencies: `pip install -r requirements.txt` (kurigram 2.2.23+ kerak — stories API uchun)
+1. Dependencies: `uv sync --frozen` (kurigram 2.2.23+ kerak — stories API uchun)
 2. `.env` da quyidagilar to'g'ri bo'lsin:
    - `TOPIC_GROUP_CHAT_ID=-1005374352430`
    - `STORY_UPLOAD_ENABLED=false`
