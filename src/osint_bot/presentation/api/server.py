@@ -1,8 +1,9 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from osint_bot.i18n import normalize_lang, t
@@ -27,6 +28,7 @@ from osint_bot.modules.osint.application.extractor import OSINTExtractor
 from osint_bot.modules.stories.application.story_monitor import story_monitor
 from osint_bot.modules.stories.infrastructure.story_targets_repo import list_active_targets
 from osint_bot.modules.stories.infrastructure.sync_queue import request_sync
+from osint_bot.presentation.api.auth import VerifiedUserDep, require_init_data
 
 logger = logging.getLogger(__name__)
 
@@ -52,17 +54,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="OSINT Bot API", lifespan=lifespan)
+# Every /api route needs verified Mini App initData; /health stays public for the proxy.
+api = APIRouter(prefix="/api", dependencies=[Depends(require_init_data)])
+
+
+def miniapp_origin(web_app_url: str) -> list[str]:
+    parts = urlsplit(web_app_url)
+    return [f"{parts.scheme}://{parts.netloc}"] if parts.scheme and parts.netloc else []
+
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=miniapp_origin(settings.web_app_url),
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
-@app.get("/api/search")
 async def search_target(target: str, user_id: int = 0, lang: str = "uz") -> dict[str, object]:
     try:
         lookup: str | int = int(target) if target.isdigit() else target
@@ -102,13 +111,19 @@ async def search_target(target: str, user_id: int = 0, lang: str = "uz") -> dict
         }
 
 
+@api.get("/search")
+async def search_route(target: str, user: VerifiedUserDep, lang: str = "uz") -> dict[str, object]:
+    # identity comes from the verified initData only; no client-supplied user_id is trusted
+    return await search_target(target, user_id=user.id, lang=lang)
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Public liveness for the reverse proxy. /ready and /metrics stay on the loopback probe."""
     return {"status": "ok"}
 
 
-@app.get("/api/story-monitor/status")
+@api.get("/story-monitor/status")
 async def story_monitor_status() -> dict[str, object]:
     targets = await list_active_targets()
     return {
@@ -123,7 +138,7 @@ async def story_monitor_status() -> dict[str, object]:
     }
 
 
-@app.post("/api/story-monitor/run-once")
+@api.post("/story-monitor/run-once")
 async def story_monitor_run_once() -> dict[str, object]:
     sync_id = await request_sync()
     return {
@@ -133,11 +148,14 @@ async def story_monitor_run_once() -> dict[str, object]:
     }
 
 
-@app.get("/api/story-monitor/startup-checks")
+@api.get("/story-monitor/startup-checks")
 async def story_monitor_startup_checks() -> StartupChecks:
     from osint_bot.infrastructure.startup_checks import validate_startup_permissions
 
     return await validate_startup_permissions()
+
+
+app.include_router(api)
 
 
 if __name__ == "__main__":

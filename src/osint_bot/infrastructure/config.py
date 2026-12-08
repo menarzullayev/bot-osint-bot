@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     probe_port_api: int = Field(default=9100, ge=1, le=65535)
     probe_port_listener: int = Field(default=9101, ge=1, le=65535)
 
+    # Mini App API auth (0008.60): initData max age and per-user request budget per minute.
+    miniapp_init_data_max_age_sec: int = Field(default=3600, ge=60)
+    api_requests_per_minute: int = Field(default=30, ge=1)
+
 
 settings = Settings()
 
