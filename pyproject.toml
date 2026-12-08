@@ -3,11 +3,21 @@ name = "bot-osint-bot"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "kurigram>=2.2.28",
+    "kurigram>=2.2.28,<3",
     "kuricrypt==0.1.2",
-    "python-dotenv",
-    "fastapi",
-    "uvicorn",
+    "pydantic>=2.14.4,<3",
+    "pydantic-settings>=2.16.4,<3",
+    "structlog>=26.1.0,<27",
+    "sentry-sdk>=3.0.2,<4",
+    "prometheus-client>=0.26.0,<0.27",
+    "fluent.runtime>=0.4.0,<0.5",
+    "sqlalchemy[asyncio]>=2.1.10,<3",
+    "alembic>=1.20.1,<2",
+    "asyncpg>=0.32.0,<0.33",
+    "asyncmy>=0.2.18,<0.3",
+    "aiosqlite>=0.22.1,<0.23",
+    "fastapi>=0.165.2,<0.166",
+    "uvicorn>=0.56.0,<0.57",
 ]
 
 [dependency-groups]
@@ -43,24 +53,28 @@ select = [
 "tests/test_story_commands.py" = ["PT009"]
 # shortcut: the research CLI prints its results to the terminal by design; keep, or return them to a caller in a later PR.
 "src/osint_bot/modules/research/cli.py" = ["T201"]
-# shortcut: CLI and bot entry points print their terminal output; switch to structlog in a later PR.
+# shortcut: the Telegram bot and the group scanner print their terminal output; move to structlog with the bot rewrite.
 "src/osint_bot/modules/osint/application/group_scanner.py" = ["T201"]
 "src/osint_bot/presentation/bot/app.py" = ["T201"]
 # SQL column names are fixed literals in the built conditions; every value is a bound parameter.
 "src/osint_bot/modules/stories/infrastructure/story_targets_repo.py" = ["S608"]
-# shortcut: schema bootstrap and runtime entry points print to the console, as before the move; switch to structlog in a later PR.
-"src/osint_bot/infrastructure/database/schema.py" = ["T201"]
-"src/osint_bot/runtime/run_all.py" = ["T201", "S104"]
-"src/osint_bot/runtime/userbot_listener.py" = ["T201"]
-# shortcut: the API and the userbot bind all interfaces as before; restrict to 127.0.0.1 behind a reverse proxy in the deploy PR.
+# shortcut: the userbot listener and the API bind all interfaces as before; restrict to 127.0.0.1 behind a reverse proxy in the deploy PR.
 "src/osint_bot/presentation/api/server.py" = ["S104"]
+"src/osint_bot/runtime/userbot_listener.py" = ["T201"]
+# shortcut: run_all binds the public API on all interfaces as before; restrict behind a reverse proxy in the deploy PR.
+"src/osint_bot/runtime/run_all.py" = ["S104"]
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
 mypy_path = "src"
-# shortcut: only src/osint_bot until PR2 moves the legacy modules in, then add them here.
+plugins = ["pydantic.mypy"]
 files = ["src/osint_bot"]
+
+[[tool.mypy.overrides]]
+# Untyped packages: no stubs ship with them; each override names only the package.
+module = ["fluent.runtime", "fluent.runtime.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 addopts = "-ra --import-mode=importlib --strict-markers"
@@ -68,6 +82,7 @@ testpaths = ["tests"]
 pythonpath = [".", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs DATABASE_URL to point at a real database (CI db-matrix)"]
 
 [tool.coverage.run]
 source = ["src"]

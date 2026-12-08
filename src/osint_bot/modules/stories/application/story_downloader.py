@@ -8,7 +8,8 @@ from pyrogram.raw.functions.messages.create_forum_topic import CreateForumTopic
 from pyrogram.raw.functions.stories.get_peer_stories import GetPeerStories
 from pyrogram.types import User
 
-from osint_bot.infrastructure.config import DB_PATH, STORY_UPLOAD_ENABLED
+from osint_bot.infrastructure.config import STORY_UPLOAD_ENABLED
+from osint_bot.infrastructure.observability import STORIES_SENT
 from osint_bot.modules.stories.domain.story_commands import filter_new_story_ids
 from osint_bot.modules.stories.infrastructure import story_targets_repo as repo
 
@@ -171,7 +172,7 @@ class StoryDownloader:
         self, target_key: str, story_ids: list[int], uploaded: bool
     ) -> None:
         for story_id in story_ids:
-            repo.record_story_event(target_key, story_id, uploaded=uploaded)
+            await repo.record_story_event(target_key, story_id, uploaded=uploaded)
 
     async def _upload_stories_to_topic(
         self,
@@ -183,7 +184,7 @@ class StoryDownloader:
     ) -> tuple[int, int]:
         stories = await self.client.get_stories(user.id, new_story_ids)
         sent_count = 0
-        last_story_id = repo.get_monitor_state(target_key)[1]
+        last_story_id = (await repo.get_monitor_state(target_key))[1]
 
         for story in stories:
             caption = f"Story id: {story.id}"
@@ -234,7 +235,8 @@ class StoryDownloader:
 
                 sent_count += 1
                 last_story_id = int(story.id)
-                repo.mark_story_uploaded(target_key, story.id)
+                await repo.mark_story_uploaded(target_key, story.id)
+                STORIES_SENT.inc()
             except Exception:
                 logger.exception("Story yuborilmadi: %s story_id=%s", target_key, story.id)
                 continue
@@ -250,7 +252,6 @@ class StoryDownloader:
         *,
         target_key: str | None = None,
         topic_title: str | None = None,
-        db_path: str = DB_PATH,
         max_stories_per_run: int = 10,
         upload_enabled: bool | None = None,
     ) -> dict[str, object]:
@@ -260,11 +261,10 @@ class StoryDownloader:
         target_key berilsa — registr kaltini ishlatadi (split-brain bug oldini oladi);
         berilmasa lookup'dan yasaydi (eski xatti-harakat).
         """
-        _ = db_path  # backward compatibility
         upload_enabled = STORY_UPLOAD_ENABLED if upload_enabled is None else upload_enabled
         target_key = target_key or self._target_key_from_lookup(target)
 
-        message_thread_id, last_story_id = repo.get_monitor_state(target_key)
+        message_thread_id, last_story_id = await repo.get_monitor_state(target_key)
 
         try:
             user, new_story_ids = await self._detect_new_story_ids(
@@ -304,7 +304,7 @@ class StoryDownloader:
         else:
             last_story_id = max(new_story_ids)
 
-        repo.upsert_monitor_state(target_key, message_thread_id, last_story_id)
+        await repo.upsert_monitor_state(target_key, message_thread_id, last_story_id)
 
         return {
             "status": "success",

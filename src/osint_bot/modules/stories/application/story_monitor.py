@@ -10,6 +10,10 @@ from osint_bot.infrastructure.config import (
     STORY_UPLOAD_ENABLED,
     TOPIC_GROUP_CHAT_ID,
 )
+from osint_bot.infrastructure.observability import (
+    LAST_TELEGRAM_SUCCESS,
+    STORY_SYNC_RUNS,
+)
 from osint_bot.modules.stories.application.story_downloader import StoryDownloader
 from osint_bot.modules.stories.infrastructure.story_targets_repo import (
     ActiveTarget,
@@ -57,7 +61,7 @@ class StoryMonitorService:
         if not TOPIC_GROUP_CHAT_ID:
             return {"status": "error", "message": "TOPIC_GROUP_CHAT_ID sozlanmagan."}
 
-        targets = list_active_targets()
+        targets = await list_active_targets()
         if not targets:
             result: dict[str, object] = {
                 "status": "success",
@@ -65,6 +69,7 @@ class StoryMonitorService:
                 "targets_processed": 0,
                 "results": [],
             }
+            STORY_SYNC_RUNS.labels(result="empty").inc()
             self.last_run_at = local_now().isoformat()
             self.last_run_result = result
             return result
@@ -85,6 +90,9 @@ class StoryMonitorService:
                 )
 
         total_sent = sum(_sent_count(item) for item in results)
+        failed = sum(1 for item in results if item.get("status") == "error")
+        STORY_SYNC_RUNS.labels(result="error" if failed else "success").inc()
+        LAST_TELEGRAM_SUCCESS.set_to_current_time()
         result = {
             "status": "success",
             "targets_processed": len(targets),
@@ -116,9 +124,9 @@ class StoryMonitorService:
                     ).total_seconds()
                     due_interval = elapsed >= interval
 
-                if has_pending_sync() or due_interval:
+                if await has_pending_sync() or due_interval:
                     await self.run_once_with_client(client)
-                    mark_all_processed()
+                    await mark_all_processed()
             except Exception:
                 logger.exception("Story monitor listener loop xatosi")
             await asyncio.sleep(5)
