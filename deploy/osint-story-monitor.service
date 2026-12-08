@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/home/nsn/Telegram/project01/osint_bot
-ExecStart=/usr/bin/python3 /home/nsn/Telegram/project01/osint_bot/run_all.py
+ExecStart=/usr/bin/python3 /home/nsn/Telegram/project01/osint_bot/src/osint_bot/runtime/run_all.py
 Restart=on-failure
 RestartSec=15
 Environment=PYTHONUNBUFFERED=1

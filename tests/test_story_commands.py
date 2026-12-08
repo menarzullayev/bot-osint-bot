@@ -1,6 +1,6 @@
 import unittest
 
-from core.story_commands import (
+from osint_bot.modules.stories.domain.story_commands import (
     filter_new_story_ids,
     parse_command,
     parse_target_arg,

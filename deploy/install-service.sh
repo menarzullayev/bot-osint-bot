@@ -10,7 +10,7 @@ mkdir -p "${HOME}/.config/systemd/user"
 cp "${UNIT_SRC}" "${UNIT_DST}"
 
 # Eski qo'lda ishlayotgan processlarni to'xtatish
-pkill -f "python3 ${PROJECT_DIR}/run_all.py" 2>/dev/null || true
+pkill -f "python3 ${PROJECT_DIR}/src/osint_bot/runtime/run_all.py" 2>/dev/null || true
 sleep 1
 
 systemctl --user daemon-reload

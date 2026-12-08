@@ -15,7 +15,7 @@ os.environ.setdefault("API_HASH", "dummy-hash")
 os.environ.setdefault("BOT_TOKEN", "1:dummy")
 os.environ.setdefault("DUMP_CHANNEL_ID", "-1")
 
-from core.story_commands import (
+from osint_bot.modules.stories.domain.story_commands import (
     filter_new_story_ids,
     parse_command,
     parse_target_arg,
@@ -102,7 +102,7 @@ def test_filter_new_story_ids_sorted_and_strict() -> None:
 def test_pricing_engine_charges_after_free_limit(tmp_path: Path) -> None:
     import sqlite3
 
-    from core.pricing import PricingEngine
+    from osint_bot.modules.billing.application.pricing import PricingEngine
 
     db = tmp_path / "pricing.db"
     conn = sqlite3.connect(db)
