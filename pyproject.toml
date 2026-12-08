@@ -41,6 +41,8 @@ select = [
 "tests/**" = ["S101", "S105", "S106", "ASYNC109"]
 # shortcut: unittest-style asserts in the legacy test file, rewritten to plain asserts in PR2 (characterization tests), then remove.
 "tests/test_story_commands.py" = ["PT009"]
+# shortcut: the research CLI prints its results to the terminal by design; keep, or return them to a caller in a later PR.
+"src/osint_bot/modules/research/cli.py" = ["T201"]
 # shortcut: CLI and bot entry points print their terminal output; switch to structlog in a later PR.
 "src/osint_bot/modules/osint/application/group_scanner.py" = ["T201"]
 "src/osint_bot/presentation/bot/app.py" = ["T201"]
