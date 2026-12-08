@@ -1,0 +1,26 @@
+# Сообщения бота и API (русский).
+bot-start-greeting = Здравствуйте, { $name }!
+bot-start-intro = Я **OSINT Analyzer Bot**. Я помогу найти скрытые данные пользователя, его истории и активность в группах.
+bot-start-cta = Чтобы начать, нажмите кнопку Web App ниже:
+bot-start-button = 🔍 Начать поиск (Web App)
+bot-invoice-title = Звёзды для поиска
+bot-invoice-description = Купите 50 звёзд, чтобы выполнять поиск в OSINT Bot без ограничений.
+bot-invoice-item = 50 звёзд
+bot-payment-ok = ✅ Оплата принята! На ваш баланс добавлено 50 ⭐️.
+bot-payment-next = Теперь можно продолжать поиск.
+api-search-no-stars = К сожалению, звёзд недостаточно. Стоимость: { $cost } ⭐️
+api-search-error = Ошибка сервера: { $error }
+story-added = ✅ { $label } добавлен в список наблюдения.
+story-removed = ✅ { $label } удалён из наблюдения ({ $count } зап.).
+story-removed-key = ✅ { $target } удалён из наблюдения.
+story-not-found = ❌ Цель не найдена или уже удалена.
+story-list-empty = 📭 Активных целей нет.
+story-list-header = 📋 Активные цели:
+story-list-item = • { $label } ({ $key })
+story-status-missing = ❌ Цель не найдена.
+story-status-title = 📊 { $label }
+story-status-line = Статус: { $status }
+story-status-thread = Тема (thread): { $thread }
+story-status-last = Последний story id: { $last }
+story-target-error = ❌ Цель не найдена: { $error }
+story-internal-error = ❌ Внутренняя ошибка: { $error }

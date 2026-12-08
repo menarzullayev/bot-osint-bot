@@ -1,10 +1,18 @@
-import sqlite3
-from typing import TypedDict
+from datetime import datetime
+from typing import Any, TypedDict, cast
 
 from pyrogram import Client
+from sqlalchemy import or_, select, update
+from sqlalchemy.engine import CursorResult
 
+from osint_bot.i18n import DEFAULT_LANG, t
 from osint_bot.infrastructure.clock import local_now
-from osint_bot.infrastructure.config import DB_PATH
+from osint_bot.infrastructure.database.engine import transaction
+from osint_bot.infrastructure.database.models import (
+    StoryEventRow,
+    StoryMonitorStateRow,
+    StoryTargetRow,
+)
 from osint_bot.modules.stories.domain.story_commands import TargetRef
 
 
@@ -42,209 +50,171 @@ async def resolve_target_ref(client: Client, raw_arg: str) -> TargetRef:
     )
 
 
-def _conn() -> sqlite3.Connection:
-    return sqlite3.connect(DB_PATH, timeout=30)
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat(sep=" ") if value is not None else None
 
 
-def add_target(target: TargetRef, added_by: int | None = None) -> tuple[bool, str]:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO story_targets (target_key, target_id, target_username, status, added_by)
-            VALUES (?, ?, ?, 'active', ?)
-            ON CONFLICT(target_key) DO UPDATE SET
-                status='active',
-                target_id=COALESCE(excluded.target_id, story_targets.target_id),
-                target_username=COALESCE(excluded.target_username, story_targets.target_username)
-            """,
-            (target.target_key, target.target_id, target.target_username, added_by),
+async def add_target(
+    target: TargetRef, added_by: int | None = None, lang: str = DEFAULT_LANG
+) -> tuple[bool, str]:
+    async with transaction() as session:
+        row = await session.scalar(
+            select(StoryTargetRow).where(StoryTargetRow.target_key == target.target_key)
         )
-        conn.commit()
-        label = f"@{target.target_username}" if target.target_username else str(target.target_id)
-        return True, f"✅ {label} kuzatuv ro'yxatiga qo'shildi."
-    finally:
-        conn.close()
+        if row is None:
+            session.add(
+                StoryTargetRow(
+                    target_key=target.target_key,
+                    target_id=target.target_id,
+                    target_username=target.target_username,
+                    status="active",
+                    added_by=added_by,
+                )
+            )
+        else:
+            # Re-adding reactivates the row; a missing id or username keeps the stored one.
+            row.status = "active"
+            if target.target_id is not None:
+                row.target_id = target.target_id
+            if target.target_username is not None:
+                row.target_username = target.target_username
+    label = f"@{target.target_username}" if target.target_username else str(target.target_id)
+    return True, t("story-added", lang, label=label)
 
 
-def remove_target(target_key: str) -> tuple[bool, str]:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "UPDATE story_targets SET status='inactive' WHERE target_key=? AND status='active'",
-            (target_key,),
+async def remove_target(target_key: str, lang: str = DEFAULT_LANG) -> tuple[bool, str]:
+    async with transaction() as session:
+        result = await session.execute(
+            update(StoryTargetRow)
+            .where(StoryTargetRow.target_key == target_key, StoryTargetRow.status == "active")
+            .values(status="inactive")
         )
-        conn.commit()
-        if cur.rowcount == 0:
-            return False, "❌ Target topilmadi yoki allaqachon o'chirilgan."
-        return True, f"✅ {target_key} kuzatuvdan olib tashlandi."
-    finally:
-        conn.close()
+        if cast(CursorResult[Any], result).rowcount == 0:
+            return False, t("story-not-found", lang)
+    return True, t("story-removed-key", lang, target=target_key)
 
 
-def remove_target_aliases(
+async def remove_target_aliases(
     *,
     target_key: str,
     target_id: int | None = None,
     target_username: str | None = None,
+    lang: str = DEFAULT_LANG,
 ) -> tuple[bool, str]:
     """Bir xil odamning ID va username dublikatlarini ham o'chiradi."""
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        conditions = ["target_key = ?"]
-        params: list[object] = [target_key]
+    conditions = [StoryTargetRow.target_key == target_key]
+    if target_id is not None:
+        conditions.append(StoryTargetRow.target_id == target_id)
+        conditions.append(StoryTargetRow.target_key == f"id:{target_id}")
+    if target_username:
+        uname = target_username.lower()
+        conditions.append(StoryTargetRow.target_username == uname)
+        conditions.append(StoryTargetRow.target_key == f"username:{uname}")
 
-        if target_id is not None:
-            conditions.append("target_id = ?")
-            params.append(target_id)
-            conditions.append("target_key = ?")
-            params.append(f"id:{target_id}")
-
-        if target_username:
-            uname = target_username.lower()
-            conditions.append("target_username = ?")
-            params.append(uname)
-            conditions.append("target_key = ?")
-            params.append(f"username:{uname}")
-
-        sql = (
-            "UPDATE story_targets SET status='inactive' "
-            f"WHERE status='active' AND ({' OR '.join(conditions)})"
+    async with transaction() as session:
+        result = await session.execute(
+            update(StoryTargetRow)
+            .where(StoryTargetRow.status == "active", or_(*conditions))
+            .values(status="inactive")
         )
-        cur.execute(sql, params)
-        conn.commit()
-        if cur.rowcount == 0:
-            return False, "❌ Target topilmadi yoki allaqachon o'chirilgan."
-        label = f"@{target_username}" if target_username else str(target_id or target_key)
-        return True, f"✅ {label} kuzatuvdan olib tashlandi ({cur.rowcount} ta yozuv)."
-    finally:
-        conn.close()
+        count = cast(CursorResult[Any], result).rowcount
+    if count == 0:
+        return False, t("story-not-found", lang)
+    label = f"@{target_username}" if target_username else str(target_id or target_key)
+    return True, t("story-removed", lang, label=label, count=count)
 
 
-def list_active_targets() -> list[ActiveTarget]:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT target_key, target_id, target_username, added_at
-            FROM story_targets
-            WHERE status='active'
-            ORDER BY added_at ASC
-            """
+async def list_active_targets() -> list[ActiveTarget]:
+    async with transaction() as session:
+        rows = await session.scalars(
+            select(StoryTargetRow)
+            .where(StoryTargetRow.status == "active")
+            .order_by(StoryTargetRow.added_at.asc())
         )
-        rows = cur.fetchall()
         return [
             {
-                "target_key": r[0],
-                "target_id": r[1],
-                "target_username": r[2],
-                "added_at": r[3],
+                "target_key": row.target_key,
+                "target_id": row.target_id,
+                "target_username": row.target_username,
+                "added_at": _iso(row.added_at),
             }
-            for r in rows
+            for row in rows.all()
         ]
-    finally:
-        conn.close()
 
 
-def get_target_status(target_key: str) -> TargetStatus | None:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT t.target_key, t.target_id, t.target_username, t.status,
-                   s.message_thread_id, s.last_story_id, s.updated_at
-            FROM story_targets t
-            LEFT JOIN story_monitor_state s ON s.target_key = t.target_key
-            WHERE t.target_key=?
-            """,
-            (target_key,),
-        )
-        row = cur.fetchone()
-        if not row:
-            return None
-        return {
-            "target_key": row[0],
-            "target_id": row[1],
-            "target_username": row[2],
-            "status": row[3],
-            "message_thread_id": row[4],
-            "last_story_id": row[5] or 0,
-            "updated_at": row[6],
-        }
-    finally:
-        conn.close()
+async def get_target_status(target_key: str) -> TargetStatus | None:
+    async with transaction() as session:
+        row = (
+            await session.execute(
+                select(StoryTargetRow, StoryMonitorStateRow)
+                .outerjoin(
+                    StoryMonitorStateRow,
+                    StoryMonitorStateRow.target_key == StoryTargetRow.target_key,
+                )
+                .where(StoryTargetRow.target_key == target_key)
+            )
+        ).first()
+    if row is None:
+        return None
+    target, state = row[0], row[1]
+    status: TargetStatus = {
+        "target_key": target.target_key,
+        "target_id": target.target_id,
+        "target_username": target.target_username,
+        "status": target.status,
+        "message_thread_id": state.message_thread_id if state else None,
+        "last_story_id": int(state.last_story_id or 0) if state else 0,
+        "updated_at": _iso(state.updated_at) if state else None,
+    }
+    return status
 
 
-def get_monitor_state(target_key: str) -> tuple[int | None, int]:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT message_thread_id, last_story_id FROM story_monitor_state WHERE target_key=?",
-            (target_key,),
-        )
-        row = cur.fetchone()
-        if not row:
-            return None, 0
-        return row[0], int(row[1] or 0)
-    finally:
-        conn.close()
+async def get_monitor_state(target_key: str) -> tuple[int | None, int]:
+    async with transaction() as session:
+        state = await session.get(StoryMonitorStateRow, target_key)
+    if state is None:
+        return None, 0
+    return state.message_thread_id, int(state.last_story_id or 0)
 
 
-def upsert_monitor_state(
+async def upsert_monitor_state(
     target_key: str, message_thread_id: int | None, last_story_id: int
 ) -> None:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO story_monitor_state
-                (target_key, message_thread_id, last_story_id, updated_at)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(target_key) DO UPDATE SET
-                message_thread_id=COALESCE(
-                    excluded.message_thread_id, story_monitor_state.message_thread_id
-                ),
-                last_story_id=excluded.last_story_id,
-                updated_at=excluded.updated_at
-            """,
-            (target_key, message_thread_id, last_story_id, local_now().isoformat()),
+    now = local_now()
+    async with transaction() as session:
+        state = await session.get(StoryMonitorStateRow, target_key)
+        if state is None:
+            session.add(
+                StoryMonitorStateRow(
+                    target_key=target_key,
+                    message_thread_id=message_thread_id,
+                    last_story_id=last_story_id,
+                    updated_at=now,
+                )
+            )
+        else:
+            # A missing thread id keeps the stored one; the last story id always moves forward.
+            if message_thread_id is not None:
+                state.message_thread_id = message_thread_id
+            state.last_story_id = last_story_id
+            state.updated_at = now
+
+
+async def record_story_event(target_key: str, story_id: int, uploaded: bool) -> None:
+    async with transaction() as session:
+        exists = await session.scalar(
+            select(StoryEventRow.id).where(
+                StoryEventRow.target_key == target_key, StoryEventRow.story_id == story_id
+            )
         )
-        conn.commit()
-    finally:
-        conn.close()
+        if exists is None:
+            session.add(StoryEventRow(target_key=target_key, story_id=story_id, uploaded=uploaded))
 
 
-def record_story_event(target_key: str, story_id: int, uploaded: bool) -> None:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO story_events (target_key, story_id, uploaded)
-            VALUES (?, ?, ?)
-            """,
-            (target_key, story_id, 1 if uploaded else 0),
+async def mark_story_uploaded(target_key: str, story_id: int) -> None:
+    async with transaction() as session:
+        await session.execute(
+            update(StoryEventRow)
+            .where(StoryEventRow.target_key == target_key, StoryEventRow.story_id == story_id)
+            .values(uploaded=True)
         )
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def mark_story_uploaded(target_key: str, story_id: int) -> None:
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "UPDATE story_events SET uploaded=1 WHERE target_key=? AND story_id=?",
-            (target_key, story_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()

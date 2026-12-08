@@ -1,0 +1,26 @@
+# Bot va API xabarlari (o'zbekcha, standart til).
+bot-start-greeting = Assalomu alaykum, { $name }!
+bot-start-intro = Men **OSINT Analyzer Bot** man. Men orqali siz istalgan foydalanuvchining yashirin ma'lumotlarini, storylarini va guruhlardagi faolligini topishingiz mumkin.
+bot-start-cta = Boshlash uchun quyidagi Web App tugmasini bosing:
+bot-start-button = 🔍 Qidiruvni Boshlash (Web App)
+bot-invoice-title = Qidiruv Yulduzchalari
+bot-invoice-description = OSINT Bot da cheksiz qidiruv qilish uchun 50 ta yulduzcha sotib oling.
+bot-invoice-item = 50 Yulduzcha
+bot-payment-ok = ✅ To'lov muvaffaqiyatli qabul qilindi! Hisobingizga 50 ta ⭐️ qo'shildi.
+bot-payment-next = Endi qidiruvlarni davom ettirishingiz mumkin.
+api-search-no-stars = Kechirasiz, sizda yulduzchalar yetarli emas. Narxi: { $cost } ⭐️
+api-search-error = Server xatosi: { $error }
+story-added = ✅ { $label } kuzatuv ro'yxatiga qo'shildi.
+story-removed = ✅ { $label } kuzatuvdan olib tashlandi ({ $count } ta yozuv).
+story-removed-key = ✅ { $target } kuzatuvdan olib tashlandi.
+story-not-found = ❌ Target topilmadi yoki allaqachon o'chirilgan.
+story-list-empty = 📭 Faol targetlar yo'q.
+story-list-header = 📋 Faol targetlar:
+story-list-item = • { $label } ({ $key })
+story-status-missing = ❌ Target topilmadi.
+story-status-title = 📊 { $label }
+story-status-line = Status: { $status }
+story-status-thread = Topic thread: { $thread }
+story-status-last = Last story id: { $last }
+story-target-error = ❌ Target topilmadi: { $error }
+story-internal-error = ❌ Ichki xato: { $error }

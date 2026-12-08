@@ -10,9 +10,12 @@ permissions:
 
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.6
     with:
-      # 0008.16: PR1 touches legacy untested lines only as tooling; diff coverage is measured but not gated until PR3.
-      diff-cover-min: 0
-      # 0008.16 / template lesson: repos without docs/ required files pass only with this off until PR4.
+      # Policy of the shared workflows (0008.47): the constraints file pins redis 5.3.1.
+      standards-ref: v1.6
+      # 0008.43 / 0008.45: the tests and the Alembic round trip run on PostgreSQL, MySQL and SQLite.
+      db-matrix: true
+      alembic-roundtrip: true
+      # The repository's own check passes once the README and the other tier-A files exist (PR4).
       required-files: false

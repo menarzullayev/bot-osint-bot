@@ -4,16 +4,7 @@ Written against the pre-L3 code (PR2 first commit). They pin current behaviour
 so the L3 move can be checked to change nothing.
 """
 
-import os
-from pathlib import Path
-
 import pytest
-
-# core.config refuses to import without these; the values are dummies, never real credentials.
-os.environ.setdefault("API_ID", "1")
-os.environ.setdefault("API_HASH", "dummy-hash")
-os.environ.setdefault("BOT_TOKEN", "1:dummy")
-os.environ.setdefault("DUMP_CHANNEL_ID", "-1")
 
 from osint_bot.modules.stories.domain.story_commands import (
     filter_new_story_ids,
@@ -99,34 +90,19 @@ def test_filter_new_story_ids_sorted_and_strict() -> None:
     assert filter_new_story_ids([], 0) == []
 
 
-def test_pricing_engine_charges_after_free_limit(tmp_path: Path) -> None:
-    import sqlite3
-
+async def test_pricing_engine_charges_after_free_limit(db: None) -> None:
     from osint_bot.modules.billing.application.pricing import PricingEngine
 
-    db = tmp_path / "pricing.db"
-    conn = sqlite3.connect(db)
-    conn.executescript(
-        """
-        CREATE TABLE users (telegram_id INTEGER PRIMARY KEY, stars_balance INTEGER DEFAULT 0,
-                            is_premium INTEGER DEFAULT 0);
-        CREATE TABLE search_history (searcher_id INTEGER, searched_at TEXT);
-        """
-    )
-    conn.commit()
-    conn.close()
-
     engine = PricingEngine()
-    engine.db_path = str(db)
-    state = engine.get_user_state(42)
+    state = await engine.get_user_state(42)
     assert state == {
         "stars_balance": 0,
         "is_premium": False,
         "free_searches_left": 2,
         "cost_next_search": 0,
     }
-    assert engine.charge_for_search(42) is True  # free
-    assert engine.charge_for_search(42) is True  # still free (no history rows written)
+    assert await engine.charge_for_search(42) is True  # free
+    assert await engine.charge_for_search(42) is True  # still free (no history rows written)
 
-    engine.add_stars(42, 20)
-    assert engine.get_user_state(42)["stars_balance"] == 20
+    await engine.add_stars(42, 20)
+    assert (await engine.get_user_state(42))["stars_balance"] == 20

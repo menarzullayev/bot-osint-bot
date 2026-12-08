@@ -1,63 +1,32 @@
-import sqlite3
+from sqlalchemy import func, select, update
 
 from osint_bot.infrastructure.clock import local_now
-from osint_bot.infrastructure.config import DB_PATH
+from osint_bot.infrastructure.database.engine import transaction
+from osint_bot.infrastructure.database.models import SyncRequestRow
 
 
-def _conn() -> sqlite3.Connection:
-    return sqlite3.connect(DB_PATH, timeout=30)
+async def request_sync() -> int:
+    async with transaction() as session:
+        row = SyncRequestRow()
+        session.add(row)
+        await session.flush()
+        return int(row.id)
 
 
-def ensure_table() -> None:
-    conn = _conn()
-    try:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sync_requests (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                processed_at TIMESTAMP
-            )
-            """
+async def has_pending_sync() -> bool:
+    async with transaction() as session:
+        pending = await session.scalar(
+            select(func.count())
+            .select_from(SyncRequestRow)
+            .where(SyncRequestRow.processed_at.is_(None))
         )
-        conn.commit()
-    finally:
-        conn.close()
+        return int(pending or 0) > 0
 
 
-def request_sync() -> int:
-    ensure_table()
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute("INSERT INTO sync_requests DEFAULT VALUES")
-        conn.commit()
-        if cur.lastrowid is None:
-            raise RuntimeError("sqlite did not return the inserted row id")
-        return int(cur.lastrowid)
-    finally:
-        conn.close()
-
-
-def has_pending_sync() -> bool:
-    ensure_table()
-    conn = _conn()
-    try:
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM sync_requests WHERE processed_at IS NULL")
-        return bool(int(cur.fetchone()[0]) > 0)
-    finally:
-        conn.close()
-
-
-def mark_all_processed() -> None:
-    ensure_table()
-    conn = _conn()
-    try:
-        conn.execute(
-            "UPDATE sync_requests SET processed_at=? WHERE processed_at IS NULL",
-            (local_now().isoformat(),),
+async def mark_all_processed() -> None:
+    async with transaction() as session:
+        await session.execute(
+            update(SyncRequestRow)
+            .where(SyncRequestRow.processed_at.is_(None))
+            .values(processed_at=local_now())
         )
-        conn.commit()
-    finally:
-        conn.close()

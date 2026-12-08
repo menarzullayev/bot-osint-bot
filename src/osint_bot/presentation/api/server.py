@@ -5,12 +5,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from osint_bot.i18n import normalize_lang, t
 from osint_bot.infrastructure.config import (
     STORY_POLL_INTERVAL_SEC,
     STORY_UPLOAD_ENABLED,
     TOPIC_GROUP_CHAT_ID,
+    require_telegram_credentials,
+    settings,
 )
-from osint_bot.infrastructure.database.schema import init_db
+from osint_bot.infrastructure.database.engine import dispose_database
+from osint_bot.infrastructure.observability import (
+    SEARCH_REQUESTS,
+    ProbeServer,
+    configure_logging,
+    init_sentry,
+)
 from osint_bot.infrastructure.sessions.manager import SessionManager
 from osint_bot.infrastructure.startup_checks import StartupChecks
 from osint_bot.modules.billing.application.pricing import PricingEngine
@@ -27,11 +36,19 @@ pricing_engine = PricingEngine()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    logging.basicConfig(level=logging.INFO)
-    logging.getLogger("pyrogram").setLevel(logging.WARNING)
-    init_db()
+    # The schema is migrated by run_all before this process starts (0008.45).
+    require_telegram_credentials()
+    configure_logging(settings.log_level)
+    init_sentry(settings.sentry_dsn, settings.environment)
+    probes = ProbeServer(settings.probe_port_api)
+    probes.start()
+    probes.set_ready(True)
     logger.info("API server tayyor (story sync userbot listenerda ishlaydi)")
-    yield
+    try:
+        yield
+    finally:
+        probes.stop()
+        await dispose_database()
 
 
 app = FastAPI(title="OSINT Bot API", lifespan=lifespan)
@@ -46,24 +63,26 @@ app.add_middleware(
 
 
 @app.get("/api/search")
-async def search_target(target: str, user_id: int = 0) -> dict[str, object]:
+async def search_target(target: str, user_id: int = 0, lang: str = "uz") -> dict[str, object]:
     try:
         lookup: str | int = int(target) if target.isdigit() else target
 
         if user_id > 0:
-            state = pricing_engine.get_user_state(user_id)
+            state = await pricing_engine.get_user_state(user_id)
             if (
                 state["free_searches_left"] == 0
                 and state["stars_balance"] < pricing_engine.SEARCH_COST_STARS
             ):
+                SEARCH_REQUESTS.labels(outcome="no_stars").inc()
                 return {
                     "status": "error",
-                    "message": (
-                        "Kechirasiz, sizda yulduzchalar yetarli emas. "
-                        f"Narxi: {pricing_engine.SEARCH_COST_STARS} ⭐️"
+                    "message": t(
+                        "api-search-no-stars",
+                        normalize_lang(lang),
+                        cost=pricing_engine.SEARCH_COST_STARS,
                     ),
                 }
-            pricing_engine.charge_for_search(user_id)
+            await pricing_engine.charge_for_search(user_id)
 
         client, _sess_id = await session_manager.get_next_client()
         await client.start()
@@ -71,15 +90,27 @@ async def search_target(target: str, user_id: int = 0) -> dict[str, object]:
         extractor = OSINTExtractor(client)
         result = await extractor.get_user_raw_data(lookup)
         await client.stop()
+        SEARCH_REQUESTS.labels(outcome=str(result.get("status", "unknown"))).inc()
         return result
 
     except Exception as e:
-        return {"status": "error", "message": f"Server xatosi: {e}"}
+        logger.exception("Qidiruv xatosi")
+        SEARCH_REQUESTS.labels(outcome="exception").inc()
+        return {
+            "status": "error",
+            "message": t("api-search-error", normalize_lang(lang), error=str(e)),
+        }
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    """Public liveness for the reverse proxy. /ready and /metrics stay on the loopback probe."""
+    return {"status": "ok"}
 
 
 @app.get("/api/story-monitor/status")
 async def story_monitor_status() -> dict[str, object]:
-    targets = list_active_targets()
+    targets = await list_active_targets()
     return {
         "status": "ok",
         "active_targets": len(targets),
@@ -94,7 +125,7 @@ async def story_monitor_status() -> dict[str, object]:
 
 @app.post("/api/story-monitor/run-once")
 async def story_monitor_run_once() -> dict[str, object]:
-    sync_id = request_sync()
+    sync_id = await request_sync()
     return {
         "status": "queued",
         "sync_request_id": sync_id,

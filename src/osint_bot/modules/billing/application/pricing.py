@@ -1,8 +1,12 @@
-import sqlite3
-from typing import TypedDict
+from datetime import datetime, time, timedelta
+from typing import Any, TypedDict, cast
+
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 
 from osint_bot.infrastructure.clock import local_now
-from osint_bot.infrastructure.config import DB_PATH
+from osint_bot.infrastructure.database.engine import transaction
+from osint_bot.infrastructure.database.models import SearchHistoryRow, UserRow
 
 
 class UserState(TypedDict):
@@ -14,79 +18,73 @@ class UserState(TypedDict):
 
 class PricingEngine:
     def __init__(self) -> None:
-        self.db_path: str = DB_PATH
         self.DAILY_FREE_LIMIT = 2
         self.SEARCH_COST_STARS = 15  # Har bir qo'shimcha qidiruv narxi
 
-    def _get_conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.db_path)
-
-    def get_user_state(self, user_id: int) -> UserState:
+    async def get_user_state(self, user_id: int) -> UserState:
         """Foydalanuvchining bugungi qidiruvlari va balansi haqida ma'lumot olish"""
-        conn = self._get_conn()
-        cursor = conn.cursor()
+        today = local_now().date()
+        day_start = datetime.combine(today, time.min)
+        day_end = day_start + timedelta(days=1)
 
-        # Foydalanuvchini bazaga qo'shish yoki olish
-        cursor.execute(
-            "SELECT stars_balance, is_premium FROM users WHERE telegram_id=?", (user_id,)
-        )
-        user = cursor.fetchone()
+        async with transaction() as session:
+            user = await session.scalar(select(UserRow).where(UserRow.telegram_id == user_id))
+            if user is None:
+                session.add(UserRow(telegram_id=user_id, stars_balance=0, is_premium=False))
+                stars_balance = 0
+                is_premium = False
+            else:
+                stars_balance = int(user.stars_balance)
+                is_premium = bool(user.is_premium)
 
-        if not user:
-            cursor.execute("INSERT INTO users (telegram_id) VALUES (?)", (user_id,))
-            conn.commit()
-            stars_balance = 0
-            is_premium = 0
-        else:
-            stars_balance = int(user[0])
-            is_premium = int(user[1])
+            searches_today = (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(SearchHistoryRow)
+                    .where(
+                        SearchHistoryRow.searcher_id == user_id,
+                        SearchHistoryRow.searched_at >= day_start,
+                        SearchHistoryRow.searched_at < day_end,
+                    )
+                )
+                or 0
+            )
 
-        # Bugungi qidiruvlar sonini hisoblash
-        today_str = local_now().date().isoformat()
-        cursor.execute(
-            "SELECT COUNT(*) FROM search_history WHERE searcher_id=? AND DATE(searched_at)=?",
-            (user_id, today_str),
-        )
-        searches_today = int(cursor.fetchone()[0])
-
-        conn.close()
-
-        free_searches_left = max(0, self.DAILY_FREE_LIMIT - searches_today)
+        free_searches_left = max(0, self.DAILY_FREE_LIMIT - int(searches_today))
 
         return {
             "stars_balance": stars_balance,
-            "is_premium": bool(is_premium),
+            "is_premium": is_premium,
             "free_searches_left": free_searches_left,
             "cost_next_search": 0 if free_searches_left > 0 else self.SEARCH_COST_STARS,
         }
 
-    def charge_for_search(self, user_id: int) -> bool:
+    async def charge_for_search(self, user_id: int) -> bool:
         """Qidiruv uchun haq yechib olish (Agar bepul limit tugagan bo'lsa)"""
-        state = self.get_user_state(user_id)
+        state = await self.get_user_state(user_id)
 
         if state["free_searches_left"] > 0:
             return True  # Bepul qidiruv
 
-        if state["stars_balance"] >= self.SEARCH_COST_STARS:
-            conn = self._get_conn()
-            cursor = conn.cursor()
-            cursor.execute(
-                "UPDATE users SET stars_balance = stars_balance - ? WHERE telegram_id=?",
-                (self.SEARCH_COST_STARS, user_id),
+        # One conditional UPDATE: the balance check and the debit cannot race apart.
+        async with transaction() as session:
+            result = await session.execute(
+                update(UserRow)
+                .where(
+                    UserRow.telegram_id == user_id,
+                    UserRow.stars_balance >= self.SEARCH_COST_STARS,
+                )
+                .values(stars_balance=UserRow.stars_balance - self.SEARCH_COST_STARS)
             )
-            conn.commit()
-            conn.close()
-            return True
+            return cast(CursorResult[Any], result).rowcount == 1
 
-        return False  # Mablag' yetarli emas
-
-    def add_stars(self, user_id: int, amount: int) -> None:
+    async def add_stars(self, user_id: int, amount: int) -> None:
         """Foydalanuvchi hisobiga yulduzcha qo'shish"""
-        conn = self._get_conn()
-        cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE users SET stars_balance = stars_balance + ? WHERE telegram_id=?",
-            (amount, user_id),
-        )
-        conn.commit()
-        conn.close()
+        # A user who pays before any search has no row yet: create it, or the credit is lost.
+        await self.get_user_state(user_id)
+        async with transaction() as session:
+            await session.execute(
+                update(UserRow)
+                .where(UserRow.telegram_id == user_id)
+                .values(stars_balance=UserRow.stars_balance + amount)
+            )

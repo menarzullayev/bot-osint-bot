@@ -1,0 +1,26 @@
+# Bot and API messages (English).
+bot-start-greeting = Hello, { $name }!
+bot-start-intro = I am **OSINT Analyzer Bot**. I can find hidden data about any user, their stories and their activity in groups.
+bot-start-cta = To start, tap the Web App button below:
+bot-start-button = 🔍 Start search (Web App)
+bot-invoice-title = Search Stars
+bot-invoice-description = Buy 50 Stars for unlimited searches in OSINT Bot.
+bot-invoice-item = 50 Stars
+bot-payment-ok = ✅ Payment received! 50 ⭐️ have been added to your balance.
+bot-payment-next = You can continue searching now.
+api-search-no-stars = Sorry, you do not have enough Stars. Price: { $cost } ⭐️
+api-search-error = Server error: { $error }
+story-added = ✅ { $label } added to the watch list.
+story-removed = ✅ { $label } removed from the watch list ({ $count } records).
+story-removed-key = ✅ { $target } removed from the watch list.
+story-not-found = ❌ Target not found or already removed.
+story-list-empty = 📭 No active targets.
+story-list-header = 📋 Active targets:
+story-list-item = • { $label } ({ $key })
+story-status-missing = ❌ Target not found.
+story-status-title = 📊 { $label }
+story-status-line = Status: { $status }
+story-status-thread = Topic thread: { $thread }
+story-status-last = Last story id: { $last }
+story-target-error = ❌ Target not found: { $error }
+story-internal-error = ❌ Internal error: { $error }
