@@ -12,8 +12,8 @@ jobs:
   ci:
     uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.8
     with:
-      # Policy of the shared workflows (0008.47): the constraints file pins redis 5.3.1.
-      standards-ref: v1.6
+      # Policy of the shared workflows (0008.47, v1.8): the constraints file pins redis 5.3.1 (checked in v1.8).
+      standards-ref: v1.8
       # 0008.43 / 0008.45: the tests and the Alembic round trip run on PostgreSQL, MySQL and SQLite.
       db-matrix: true
       alembic-roundtrip: true
