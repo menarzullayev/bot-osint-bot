@@ -1,7 +1,7 @@
 [project]
 name = "bot-osint-bot"
 version = "0.1.0"
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "kurigram>=2.2.28",
     "kuricrypt==0.1.2",
@@ -12,8 +12,53 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pytest",
+    "diff-cover==12.0.0",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
 ]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "osint_bot"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+# shortcut: legacy flat modules (api, core, database, ...) are not yet in src/ and are not linted, until PR2 moves them into src/osint_bot/, then remove this list.
+extend-exclude = ["*.md", "api", "core", "database", "sessions", "deploy", "docs", "webapp", "bot.py", "run_all.py", "userbot_listener.py"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "S", "ASYNC", "RUF", "PT", "T20",
+    "DTZ", "TID",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "ASYNC109"]
+# shortcut: unittest-style asserts in the legacy test file, rewritten to plain asserts in PR2 (characterization tests), then remove.
+"tests/test_story_commands.py" = ["PT009"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = "src"
+# shortcut: only src/osint_bot until PR2 moves the legacy modules in, then add them here.
+files = ["src/osint_bot"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --import-mode=importlib --strict-markers"
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["src"]
+branch = true

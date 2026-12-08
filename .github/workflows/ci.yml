@@ -1,0 +1,18 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
+    with:
+      # 0008.16: PR1 touches legacy untested lines only as tooling; diff coverage is measured but not gated until PR3.
+      diff-cover-min: 0
+      # 0008.16 / template lesson: repos without docs/ required files pass only with this off until PR4.
+      required-files: false
