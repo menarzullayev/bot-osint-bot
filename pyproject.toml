@@ -31,9 +31,6 @@ module-name = "osint_bot"
 line-length = 100
 target-version = "py314"
 src = ["src", "tests"]
-# shortcut: legacy flat modules (api, core, database, ...) are not yet in src/ and are not linted, until PR2 moves them into src/osint_bot/, then remove this list.
-extend-exclude = ["*.md", "api", "core", "database", "sessions", "deploy", "docs", "webapp", "bot.py", "run_all.py", "userbot_listener.py"]
-
 [tool.ruff.lint]
 select = [
     "E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "S", "ASYNC", "RUF", "PT", "T20",
@@ -44,6 +41,17 @@ select = [
 "tests/**" = ["S101", "S105", "S106", "ASYNC109"]
 # shortcut: unittest-style asserts in the legacy test file, rewritten to plain asserts in PR2 (characterization tests), then remove.
 "tests/test_story_commands.py" = ["PT009"]
+# shortcut: CLI and bot entry points print their terminal output; switch to structlog in a later PR.
+"src/osint_bot/modules/osint/application/group_scanner.py" = ["T201"]
+"src/osint_bot/presentation/bot/app.py" = ["T201"]
+# SQL column names are fixed literals in the built conditions; every value is a bound parameter.
+"src/osint_bot/modules/stories/infrastructure/story_targets_repo.py" = ["S608"]
+# shortcut: schema bootstrap and runtime entry points print to the console, as before the move; switch to structlog in a later PR.
+"src/osint_bot/infrastructure/database/schema.py" = ["T201"]
+"src/osint_bot/runtime/run_all.py" = ["T201", "S104"]
+"src/osint_bot/runtime/userbot_listener.py" = ["T201"]
+# shortcut: the API and the userbot bind all interfaces as before; restrict to 127.0.0.1 behind a reverse proxy in the deploy PR.
+"src/osint_bot/presentation/api/server.py" = ["S104"]
 
 [tool.mypy]
 python_version = "3.14"
