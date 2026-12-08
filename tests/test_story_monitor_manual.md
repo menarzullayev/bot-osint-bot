@@ -8,7 +8,7 @@
    - `STORY_UPLOAD_ENABLED=false`
    - `USERBOT_SESSION_PATH` → `session.txt`
 2. Userbot account forum guruhida admin bo'lsin (topic yaratish huquqi).
-3. DB init: `python3 database/schema.py`
+3. DB migrate: `uv run alembic upgrade head` (or let `run_all` do it; see docs/runbooks/operations.md)
 4. Tizimni ishga tushiring: `python3 run_all.py` yoki `./start.sh`
 
 ## Test 1: `.add` → DB
