@@ -1,15 +1,16 @@
-import sqlite3
 import os
+import sqlite3
 from pathlib import Path
 
 DB_PATH = os.path.join(Path(__file__).resolve().parents[4], "database", "osint.db")
 
-def init_db():
+
+def init_db() -> None:
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-    
+
     # 1. Barcha mijozlarimiz (Botdan foydalanuvchilar)
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY,
         telegram_id INTEGER UNIQUE NOT NULL,
@@ -19,10 +20,10 @@ def init_db():
         is_premium BOOLEAN DEFAULT 0,
         joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
-    ''')
-    
+    """)
+
     # 2. Sessiyalar hovuzi (Userbot accounts)
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         phone_number TEXT UNIQUE NOT NULL,
@@ -31,10 +32,10 @@ def init_db():
         ban_status TEXT DEFAULT 'ok',
         last_used TIMESTAMP
     )
-    ''')
-    
+    """)
+
     # 3. Qidiruv tarixi (Tahlil qilingan profillar)
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS search_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         searcher_id INTEGER,
@@ -44,10 +45,10 @@ def init_db():
         searched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(searcher_id) REFERENCES users(telegram_id)
     )
-    ''')
-    
+    """)
+
     # 4. Saqlangan (Dump) qilingan fayllar
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS dumped_media (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         target_id INTEGER NOT NULL,
@@ -56,10 +57,10 @@ def init_db():
         message_id INTEGER, -- Dump kanaldagi message id
         captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
-    ''')
-    
+    """)
+
     # 5. Doimiy Kuzatuv (Monitoring)
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS monitoring_tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL, -- Kim kuzatyapti
@@ -68,10 +69,10 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(user_id) REFERENCES users(telegram_id)
     )
-    ''')
+    """)
 
     # 6. Story monitoring: kuzatiladigan targetlar (.add orqali)
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS story_targets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         target_key TEXT UNIQUE NOT NULL,
@@ -81,20 +82,20 @@ def init_db():
         added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         added_by INTEGER
     )
-    ''')
+    """)
 
     # 7. Story monitoring: har target uchun topic va oxirgi story
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS story_monitor_state (
         target_key TEXT PRIMARY KEY,
         message_thread_id INTEGER,
         last_story_id INTEGER NOT NULL DEFAULT 0,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
-    ''')
+    """)
 
     # 8. Story monitoring: aniqlangan storylar logi
-    cursor.execute('''
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS story_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         target_key TEXT NOT NULL,
@@ -103,11 +104,12 @@ def init_db():
         uploaded INTEGER DEFAULT 0,
         UNIQUE(target_key, story_id)
     )
-    ''')
+    """)
 
     conn.commit()
     conn.close()
     print("✅ Ma'lumotlar bazasi sxemasi muvaffaqiyatli yaratildi.")
+
 
 if __name__ == "__main__":
     init_db()

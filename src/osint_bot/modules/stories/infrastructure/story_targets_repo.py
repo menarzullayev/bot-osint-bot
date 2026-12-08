@@ -1,16 +1,38 @@
 import sqlite3
-from datetime import datetime
+from typing import TypedDict
 
+from pyrogram import Client
+
+from osint_bot.infrastructure.clock import local_now
 from osint_bot.infrastructure.config import DB_PATH
 from osint_bot.modules.stories.domain.story_commands import TargetRef
 
 
-async def resolve_target_ref(client, raw_arg: str) -> TargetRef:
+class ActiveTarget(TypedDict):
+    target_key: str
+    target_id: int | None
+    target_username: str | None
+    added_at: str | None
+
+
+class TargetStatus(TypedDict):
+    target_key: str
+    target_id: int | None
+    target_username: str | None
+    status: str
+    message_thread_id: int | None
+    last_story_id: int
+    updated_at: str | None
+
+
+async def resolve_target_ref(client: Client, raw_arg: str) -> TargetRef:
     """Telegram orqali ID/username ni birlashtirib, kanonik target qaytaradi."""
     from osint_bot.modules.stories.domain.story_commands import parse_target_arg
 
     parsed = parse_target_arg(raw_arg)
     user = await client.get_users(parsed.lookup)
+    if user is None:
+        raise ValueError("Telegram foydalanuvchi topilmadi")
     username = (user.username or "").lower() or None
     return TargetRef(
         target_key=f"id:{user.id}",
@@ -102,7 +124,7 @@ def remove_target_aliases(
         conn.close()
 
 
-def list_active_targets() -> list[dict]:
+def list_active_targets() -> list[ActiveTarget]:
     conn = _conn()
     try:
         cur = conn.cursor()
@@ -128,7 +150,7 @@ def list_active_targets() -> list[dict]:
         conn.close()
 
 
-def get_target_status(target_key: str) -> dict | None:
+def get_target_status(target_key: str) -> TargetStatus | None:
     conn = _conn()
     try:
         cur = conn.cursor()
@@ -174,20 +196,25 @@ def get_monitor_state(target_key: str) -> tuple[int | None, int]:
         conn.close()
 
 
-def upsert_monitor_state(target_key: str, message_thread_id: int | None, last_story_id: int) -> None:
+def upsert_monitor_state(
+    target_key: str, message_thread_id: int | None, last_story_id: int
+) -> None:
     conn = _conn()
     try:
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO story_monitor_state (target_key, message_thread_id, last_story_id, updated_at)
+            INSERT INTO story_monitor_state
+                (target_key, message_thread_id, last_story_id, updated_at)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(target_key) DO UPDATE SET
-                message_thread_id=COALESCE(excluded.message_thread_id, story_monitor_state.message_thread_id),
+                message_thread_id=COALESCE(
+                    excluded.message_thread_id, story_monitor_state.message_thread_id
+                ),
                 last_story_id=excluded.last_story_id,
                 updated_at=excluded.updated_at
             """,
-            (target_key, message_thread_id, last_story_id, datetime.now().isoformat()),
+            (target_key, message_thread_id, last_story_id, local_now().isoformat()),
         )
         conn.commit()
     finally:

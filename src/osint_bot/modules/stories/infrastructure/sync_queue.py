@@ -1,6 +1,6 @@
 import sqlite3
-from datetime import datetime
 
+from osint_bot.infrastructure.clock import local_now
 from osint_bot.infrastructure.config import DB_PATH
 
 
@@ -32,6 +32,8 @@ def request_sync() -> int:
         cur = conn.cursor()
         cur.execute("INSERT INTO sync_requests DEFAULT VALUES")
         conn.commit()
+        if cur.lastrowid is None:
+            raise RuntimeError("sqlite did not return the inserted row id")
         return int(cur.lastrowid)
     finally:
         conn.close()
@@ -43,7 +45,7 @@ def has_pending_sync() -> bool:
     try:
         cur = conn.cursor()
         cur.execute("SELECT COUNT(*) FROM sync_requests WHERE processed_at IS NULL")
-        return cur.fetchone()[0] > 0
+        return bool(int(cur.fetchone()[0]) > 0)
     finally:
         conn.close()
 
@@ -54,7 +56,7 @@ def mark_all_processed() -> None:
     try:
         conn.execute(
             "UPDATE sync_requests SET processed_at=? WHERE processed_at IS NULL",
-            (datetime.now().isoformat(),),
+            (local_now().isoformat(),),
         )
         conn.commit()
     finally:

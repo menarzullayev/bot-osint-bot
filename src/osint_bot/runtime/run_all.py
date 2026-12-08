@@ -2,34 +2,38 @@
 """
 OSINT Bot: API server + Saved Messages userbot listener ni birga ishga tushiradi.
 """
+
 import logging
 import multiprocessing
 import os
 import sys
 import time
 
-# osint_bot root ni PYTHONPATH ga qo'shish
+# Repo root is four levels above this file; src/ holds the osint_bot package.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC = os.path.join(ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
 
-def run_api():
+def run_api() -> None:
     import uvicorn
+
     uvicorn.run("osint_bot.presentation.api.server:app", host="0.0.0.0", port=8000, reload=False)
 
 
-def run_userbot_listener():
+def run_userbot_listener() -> None:
     from osint_bot.runtime.userbot_listener import start_listener
+
     start_listener()
 
 
-def main():
+def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("pyrogram").setLevel(logging.WARNING)
     print("🚀 run_all: DB init...")
     from osint_bot.infrastructure.database.schema import init_db
+
     init_db()
 
     # Avval userbot (yagona Telegram session), keyin API

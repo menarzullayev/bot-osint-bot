@@ -1,6 +1,5 @@
 import logging
-
-from pyrogram import Client
+from typing import TypedDict
 
 from osint_bot.infrastructure.config import TOPIC_GROUP_CHAT_ID
 from osint_bot.infrastructure.userbot_client import create_userbot_client, load_session_string
@@ -8,11 +7,25 @@ from osint_bot.infrastructure.userbot_client import create_userbot_client, load_
 logger = logging.getLogger(__name__)
 
 
-async def validate_startup_permissions() -> dict:
+class _RequiredChecks(TypedDict):
+    session_file_ok: bool
+    userbot_connected: bool
+    topic_group_accessible: bool
+    errors: list[str]
+    warnings: list[str]
+
+
+class StartupChecks(_RequiredChecks, total=False):
+    userbot_id: int
+    userbot_username: str | None
+    topic_group_title: str | None
+
+
+async def validate_startup_permissions() -> StartupChecks:
     """
     Userbot session va forum guruhga kirish huquqlarini tekshiradi.
     """
-    checks = {
+    checks: StartupChecks = {
         "session_file_ok": False,
         "userbot_connected": False,
         "topic_group_accessible": False,
@@ -42,6 +55,8 @@ async def validate_startup_permissions() -> dict:
 
         try:
             chat = await client.get_chat(TOPIC_GROUP_CHAT_ID)
+            if chat is None:
+                raise ValueError("guruh topilmadi")
             checks["topic_group_accessible"] = True
             checks["topic_group_title"] = chat.title
             if not getattr(chat, "is_forum", False):

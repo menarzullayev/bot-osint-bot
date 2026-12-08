@@ -5,6 +5,15 @@ from typing import Literal
 CommandName = Literal["add", "remove", "list", "status"]
 
 COMMAND_RE = re.compile(r"^\.(add|remove|list|status)(?:\s+(.+))?$", re.IGNORECASE)
+_COMMANDS: tuple[CommandName, ...] = ("add", "remove", "list", "status")
+
+
+def _as_command(name: str) -> CommandName:
+    # COMMAND_RE only matches these four words, so this never raises for parsed input.
+    for command in _COMMANDS:
+        if command == name:
+            return command
+    raise ValueError(f"unknown command: {name}")
 
 
 @dataclass
@@ -26,7 +35,7 @@ def parse_command(text: str) -> ParsedCommand | None:
     match = COMMAND_RE.match(text)
     if not match:
         return None
-    command = match.group(1).lower()
+    command = _as_command(match.group(1).lower())
     raw_arg = match.group(2)
     if raw_arg:
         raw_arg = raw_arg.strip()
