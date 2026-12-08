@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.6
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.7
     with:
       # Policy of the shared workflows (0008.47): the constraints file pins redis 5.3.1.
       standards-ref: v1.6
