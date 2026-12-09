@@ -17,11 +17,13 @@ from osint_bot.infrastructure.config import (
     WEB_APP_URL,
     require_telegram_credentials,
 )
+from osint_bot.infrastructure.context_kurigram import log_context
 
 require_telegram_credentials()
 app = Client("osint_main_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
 
 
+@log_context
 async def start_command(client: Client, message: Message) -> None:
     # Foydalanuvchini bazaga qo'shish mantig'ini shu yerga ulaymiz (Database interaction)
     if message.from_user is None:
@@ -44,6 +46,7 @@ async def start_command(client: Client, message: Message) -> None:
     await message.reply_text(text, reply_markup=keyboard)
 
 
+@log_context
 async def buy_stars(client: Client, message: Message) -> None:
     """Foydalanuvchiga Telegram Stars sotib olish uchun invoice yuborish"""
     if message.from_user is None:
@@ -67,11 +70,13 @@ async def buy_stars(client: Client, message: Message) -> None:
     )
 
 
+@log_context
 async def pre_checkout(client: Client, query: PreCheckoutQuery) -> None:
     """To'lov tasdiqlanishidan oldingi tekshiruv"""
     await client.answer_pre_checkout_query(query.id, ok=True)
 
 
+@log_context
 async def successful_payment(client: Client, message: Message) -> None:
     """To'lov amalga oshirilgandan keyin yulduzchalarni balansga qo'shish"""
     if message.successful_payment is None or message.from_user is None:

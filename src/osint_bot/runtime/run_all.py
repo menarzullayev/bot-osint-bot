@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 def run_api() -> None:
     import uvicorn
 
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_format=settings.log_format)
     # The API serves the Web App on all interfaces (as before); its probes stay on loopback.
     uvicorn.run("osint_bot.presentation.api.server:app", host="0.0.0.0", port=8000, reload=False)
 
@@ -42,7 +42,7 @@ def run_userbot_listener() -> None:
 
 def main() -> None:
     require_telegram_credentials()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_format=settings.log_format)
     init_sentry(settings.sentry_dsn, settings.environment)
     logger.info("run_all: migratsiyalar bajarilmoqda")
     upgrade_to_head()
