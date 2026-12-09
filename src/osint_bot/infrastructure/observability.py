@@ -8,12 +8,16 @@
 """
 
 import logging
+import re
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import sentry_sdk
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
+from sentry_sdk import Transport
+from sentry_sdk.types import Event, Hint
 
 from osint_bot.infrastructure.logging_setup import configure_logging as configure_logging
 
@@ -31,14 +35,55 @@ LAST_TELEGRAM_SUCCESS = Gauge(
 )
 
 
-def init_sentry(dsn: str, environment: str) -> None:
+# Bot tokens appear in Bot API URLs, which network errors quote.
+_TOKEN = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
+
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, str):
+        return _TOKEN.sub("[token]", value)
+    if isinstance(value, dict):
+        return {key: _redact(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
+def _scrub(event: Event, hint: Hint) -> Event:
+    # Log arguments carry user and chat ids: keep only the message template.
+    entry = event.get("logentry")
+    if entry:
+        record = hint.get("log_record")
+        if record is not None and isinstance(record.msg, dict):
+            message = str(record.msg.get("event", ""))
+        else:
+            message = str(entry.get("message", ""))
+        event["logentry"] = {"message": message}
+    event.pop("extra", None)
+    cleaned: Event = _redact(event)
+    return cleaned
+
+
+def init_sentry(dsn: str, environment: str, *, transport: Transport | None = None) -> None:
+    """Sentry without local variables, user data, breadcrumbs or request data (template guard)."""
     if not dsn:
         return
     sentry_sdk.init(
         dsn=dsn,
         environment=environment,
-        # sentry-sdk 3: user information is not collected (replaces send_default_pii).
-        data_collection={"user_info": False},
+        transport=transport,
+        before_send=_scrub,
+        data_collection={
+            "user_info": False,
+            "stack_frame_variables": False,
+            "http_bodies": [],
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "database_query_data": False,
+            "queues": False,
+        },
+        max_breadcrumbs=0,
+        auto_enabling_integrations=False,
         traces_sample_rate=0.0,
     )
 

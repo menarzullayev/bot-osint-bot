@@ -44,7 +44,11 @@ def test_sentry_is_enabled_without_user_information(monkeypatch: pytest.MonkeyPa
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr(observability.sentry_sdk, "init", lambda **kw: calls.append(kw))
     init_sentry("https://public@example.invalid/1", "production")
-    assert calls[0]["data_collection"] == {"user_info": False}
+    # Replaces the old {"user_info": False}: no frame variables, cookies, URL params or queues.
+    assert calls[0]["data_collection"]["user_info"] is False
+    assert calls[0]["data_collection"]["stack_frame_variables"] is False
+    assert calls[0]["max_breadcrumbs"] == 0
+    assert calls[0]["auto_enabling_integrations"] is False
     assert calls[0]["environment"] == "production"
 
 
