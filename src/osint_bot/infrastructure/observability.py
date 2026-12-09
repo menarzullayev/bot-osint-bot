@@ -17,6 +17,7 @@ from typing import Any
 import sentry_sdk
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
 from sentry_sdk import Transport
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.types import Event, Hint
 
 from osint_bot.infrastructure.logging_setup import configure_logging as configure_logging
@@ -84,6 +85,8 @@ def init_sentry(dsn: str, environment: str, *, transport: Transport | None = Non
         },
         max_breadcrumbs=0,
         auto_enabling_integrations=False,
+        # Handlers catch and log their errors: this is what sends them (level=None: no breadcrumbs).
+        integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
         traces_sample_rate=0.0,
     )
 
