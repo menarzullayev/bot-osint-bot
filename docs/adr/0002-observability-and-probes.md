@@ -16,6 +16,15 @@ The bot is a long-running process with a public web API. Operators need liveness
 - The public API keeps `/health` only, for the reverse proxy.
 - Readiness does not call Telegram per request. The last successful Telegram call is a gauge instead.
 
+## Heartbeat and readiness (0008.11c)
+
+- Two Healthchecks.io checks, one slug per process: `osint-bot-api` (the API) and `osint-bot-listener` (the userbot listener).
+- Each process runs one minute loop that always runs. With a ping key set it sends `/start` at startup, then once a minute a plain ping while ready and `/fail` when not. Without a key it still runs (the listener keeps its Telegram timestamp) but sends nothing and opens no HTTP session.
+- The first check runs at once, not after a minute.
+- Readiness: the database answers `SELECT 1` (2 s timeout). The listener also needs a successful Telegram call (`get_me`, every minute) in the last five minutes; the API does not talk to Telegram and needs only the database.
+- `/ready` serves the same state the heartbeat pings. No manual flag: the probe server takes a `ready_check`.
+- The ping URL holds the key: only the slug and the error type are logged.
+
 ## Consequences
 
 - A host firewall or a reverse proxy must not forward ports 9100 and 9101.

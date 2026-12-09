@@ -16,6 +16,7 @@ from osint_bot.infrastructure.config import (
 )
 from osint_bot.infrastructure.context_asgi import RequestLogContext
 from osint_bot.infrastructure.database.engine import dispose_database
+from osint_bot.infrastructure.heartbeat import API_SLUG, Readiness, start_heartbeat, stop_heartbeat
 from osint_bot.infrastructure.observability import (
     SEARCH_REQUESTS,
     ProbeServer,
@@ -43,13 +44,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     require_telegram_credentials()
     configure_logging(settings.log_level, log_format=settings.log_format)
     init_sentry(settings.sentry_dsn, settings.environment)
-    probes = ProbeServer(settings.probe_port_api)
+    state = Readiness(needs_telegram=False)
+    probes = ProbeServer(settings.probe_port_api, ready_check=lambda: state.ready)
     probes.start()
-    probes.set_ready(True)
+    key = settings.hc_ping_key.get_secret_value() if settings.hc_ping_key else ""
+    heartbeat_task = start_heartbeat(key, API_SLUG, state=state)
     logger.info("API server tayyor (story sync userbot listenerda ishlaydi)")
     try:
         yield
     finally:
+        await stop_heartbeat(heartbeat_task)
         probes.stop()
         await dispose_database()
 

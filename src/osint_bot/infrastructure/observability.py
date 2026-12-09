@@ -9,6 +9,7 @@
 
 import logging
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import sentry_sdk
@@ -45,8 +46,9 @@ def init_sentry(dsn: str, environment: str) -> None:
 class ProbeServer:
     """Loopback HTTP server with /health, /ready and /metrics, run on a daemon thread."""
 
-    def __init__(self, port: int) -> None:
-        self._ready = False
+    def __init__(self, port: int, ready_check: Callable[[], bool] | None = None) -> None:
+        # /ready answers the process's live readiness (the heartbeat's state), never a manual flag.
+        self._ready_check = ready_check
         handler = type("ProbeHandler", (_ProbeHandler,), {"probe": self})
         self._httpd = ThreadingHTTPServer((PROBE_HOST, port), handler)
         self._thread = threading.Thread(
@@ -55,15 +57,12 @@ class ProbeServer:
 
     @property
     def ready(self) -> bool:
-        return self._ready
+        return self._ready_check is not None and self._ready_check()
 
     @property
     def address(self) -> tuple[str, int]:
         host, port = self._httpd.server_address[:2]
         return str(host), int(port)
-
-    def set_ready(self, value: bool) -> None:
-        self._ready = value
 
     def start(self) -> None:
         self._thread.start()
