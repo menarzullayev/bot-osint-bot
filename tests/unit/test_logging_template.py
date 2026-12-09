@@ -19,6 +19,7 @@ FAKE_BOT_TOKEN = "12345678" + ":" + "fake" * 9
 FAKE_SECRET = "not-a-real-secret-" + "value"
 
 
+@pytest.fixture
 def buf(monkeypatch: pytest.MonkeyPatch) -> io.StringIO:
     monkeypatch.delenv("LOG_FORMAT", raising=False)
     structlog.contextvars.clear_contextvars()
