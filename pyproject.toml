@@ -103,3 +103,11 @@ branch = true
 module = ["tests.*"]
 disallow_untyped_defs = false
 disallow_untyped_calls = false
+
+[tool.deptry]
+known_first_party = ["osint_bot"]
+
+[tool.deptry.per_rule_ignores]
+# Loaded at runtime, never imported by name: SQLAlchemy loads the driver named in DATABASE_URL (asyncpg, asyncmy,
+# aiosqlite); Kurigram loads kuricrypt for its crypto backend (0008.90 exceptions).
+DEP002 = ["asyncpg", "asyncmy", "aiosqlite", "kuricrypt"]
