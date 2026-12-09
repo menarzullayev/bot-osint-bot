@@ -41,6 +41,16 @@ app = create_userbot_client("saved_messages_listener")
 _monitor_task: asyncio.Task[None] | None = None
 
 
+PULSE_TIMEOUT_S = 10.0
+
+
+async def telegram_pulse(client: Client) -> None:
+    """get_me keeps the Telegram timestamp fresh; a hang must not stop the heartbeat loop."""
+    async with asyncio.timeout(PULSE_TIMEOUT_S):
+        await client.get_me()
+    LAST_TELEGRAM_SUCCESS.set_to_current_time()
+
+
 async def _format_list(lang: str) -> str:
     targets = await repo.list_active_targets()
     if not targets:
@@ -171,9 +181,7 @@ def start_listener() -> None:
         await app.start()
 
         async def pulse() -> None:
-            # get_me is the listener's Telegram call: it keeps the timestamp fresh every minute.
-            await app.get_me()
-            LAST_TELEGRAM_SUCCESS.set_to_current_time()
+            await telegram_pulse(app)
 
         heartbeat_task = start_heartbeat(key, LISTENER_SLUG, state=state, pulse=pulse)
         # Monitorni darhol yoqamiz — Saved Messages buyrug'iga bog'liq emas (restart-safe)
