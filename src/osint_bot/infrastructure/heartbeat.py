@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import http.client
 import time
-import urllib.request
 from collections.abc import Awaitable, Callable
 
 import structlog
@@ -71,17 +71,27 @@ async def db_ok() -> bool:
     return True
 
 
-def _get(url: str) -> None:
-    with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310 - fixed https base
+HC_HOST = "hc-ping.com"
+
+
+def _get(path: str) -> None:
+    conn = http.client.HTTPSConnection(HC_HOST, timeout=10)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
         response.read()
+        if response.status >= 400:
+            raise OSError(f"healthchecks status {response.status}")
+    finally:
+        conn.close()
 
 
 async def _send(key: str, slug: str, signal: str) -> None:
-    """One ping on a worker thread. The URL holds the key: log only the slug and the error."""
-    url = f"{HC_BASE}/{key}/{slug}{signal}?create=1"
+    """One ping on a worker thread. The path holds the key: log only the slug and the error."""
+    path = f"/{key}/{slug}{signal}?create=1"
     try:
-        await asyncio.to_thread(_get, url)
-    except (OSError, ValueError) as error:  # URLError and timeouts are OSError subclasses
+        await asyncio.to_thread(_get, path)
+    except (OSError, ValueError, http.client.HTTPException) as error:
         logger.warning(
             "heartbeat_ping_failed",
             slug=slug,
