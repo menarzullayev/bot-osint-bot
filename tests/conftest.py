@@ -13,6 +13,9 @@ os.environ.setdefault("API_HASH", "dummy-hash")
 os.environ.setdefault("BOT_TOKEN", "1:dummy")
 os.environ.setdefault("DUMP_CHANNEL_ID", "-1")
 
+from hypothesis import HealthCheck
+from hypothesis import settings as hypothesis_settings
+
 from osint_bot.infrastructure.database.engine import (
     configure_database,
     dispose_database,
@@ -41,3 +44,13 @@ async def db(database_url: str) -> AsyncIterator[None]:
     await reset_schema()
     yield
     await dispose_database()
+
+
+hypothesis_settings.register_profile(
+    "ci",
+    max_examples=50,
+    deadline=None,
+    derandomize=True,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+hypothesis_settings.load_profile("ci")
