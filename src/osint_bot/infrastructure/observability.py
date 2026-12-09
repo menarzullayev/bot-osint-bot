@@ -8,14 +8,16 @@
 """
 
 import logging
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
 
 import sentry_sdk
-import structlog
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
+
+from osint_bot.infrastructure.logging_setup import configure_logging as configure_logging
+
+# Kurigram logs every update at INFO; warnings and errors are what the journal needs.
+logging.getLogger("pyrogram").setLevel(logging.WARNING)
 
 PROBE_HOST = "127.0.0.1"
 
@@ -26,34 +28,6 @@ LAST_TELEGRAM_SUCCESS = Gauge(
     "osint_last_telegram_success_timestamp_seconds",
     "Unix time of the last successful Telegram call",
 )
-
-
-def configure_logging(level: str = "INFO") -> None:
-    """Route stdlib and structlog records through one JSON renderer."""
-    shared: list[Any] = [
-        structlog.contextvars.merge_contextvars,
-        structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
-        structlog.processors.TimeStamper(fmt="iso", utc=True),
-    ]
-    structlog.configure(
-        processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
-        logger_factory=structlog.stdlib.LoggerFactory(),
-        wrapper_class=structlog.stdlib.BoundLogger,
-        cache_logger_on_first_use=True,
-    )
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(
-        structlog.stdlib.ProcessorFormatter(
-            processor=structlog.processors.JSONRenderer(),
-            foreign_pre_chain=shared,
-        )
-    )
-    root = logging.getLogger()
-    root.handlers = [handler]
-    root.setLevel(level.upper())
-    # Pyrogram logs every update at INFO; warnings and errors are what the journal needs.
-    logging.getLogger("pyrogram").setLevel(logging.WARNING)
 
 
 def init_sentry(dsn: str, environment: str) -> None:

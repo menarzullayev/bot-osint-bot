@@ -14,6 +14,7 @@ from osint_bot.infrastructure.config import (
     require_telegram_credentials,
     settings,
 )
+from osint_bot.infrastructure.context_asgi import RequestLogContext
 from osint_bot.infrastructure.database.engine import dispose_database
 from osint_bot.infrastructure.observability import (
     SEARCH_REQUESTS,
@@ -40,7 +41,7 @@ pricing_engine = PricingEngine()
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The schema is migrated by run_all before this process starts (0008.45).
     require_telegram_credentials()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_format=settings.log_format)
     init_sentry(settings.sentry_dsn, settings.environment)
     probes = ProbeServer(settings.probe_port_api)
     probes.start()
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="OSINT Bot API", lifespan=lifespan)
+app.add_middleware(RequestLogContext)
 # Every /api route needs verified Mini App initData; /health stays public for the proxy.
 api = APIRouter(prefix="/api", dependencies=[Depends(require_init_data)])
 

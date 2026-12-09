@@ -80,6 +80,9 @@ files = ["src/osint_bot"]
 module = ["fluent.runtime", "fluent.runtime.*"]
 ignore_missing_imports = true
 
+[tool.tg-standard]
+logging = "osint_bot.infrastructure.logging_setup:configure_logging"
+
 [tool.pytest.ini_options]
 timeout = 60
 addopts = "-ra --import-mode=importlib --strict-markers"

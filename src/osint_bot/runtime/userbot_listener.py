@@ -8,6 +8,7 @@ from pyrogram.types import Message
 
 from osint_bot.i18n import normalize_lang, t
 from osint_bot.infrastructure.config import require_telegram_credentials, settings
+from osint_bot.infrastructure.context_kurigram import log_context
 from osint_bot.infrastructure.database.engine import dispose_database
 from osint_bot.infrastructure.observability import ProbeServer, configure_logging, init_sentry
 from osint_bot.infrastructure.userbot_client import create_userbot_client
@@ -122,6 +123,7 @@ async def _process_command(client: Client, message: Message, line: str, lang: st
         await message.reply_text(await _format_status(target.target_key, lang))
 
 
+@log_context
 async def handle_saved_message_command(client: Client, message: Message) -> None:
     await _ensure_monitor(client)
     lang = normalize_lang(message.from_user.language_code if message.from_user else None)
@@ -146,7 +148,7 @@ app.add_handler(
 
 def start_listener() -> None:
     require_telegram_credentials()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_format=settings.log_format)
     init_sentry(settings.sentry_dsn, settings.environment)
     logger.info("Saved Messages listener ishga tushmoqda")
     probes = ProbeServer(settings.probe_port_listener)

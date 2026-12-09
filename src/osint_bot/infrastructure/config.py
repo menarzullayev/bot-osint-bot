@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
     environment: str = "development"
     log_level: str = "INFO"
+    log_format: str = "json"  # "console" only for local runs (0008.78)
     probe_port_api: int = Field(default=9100, ge=1, le=65535)
     probe_port_listener: int = Field(default=9101, ge=1, le=65535)
 
