@@ -3,11 +3,13 @@
 from functools import cache
 from pathlib import Path
 
-from fluent.runtime import FluentLocalization, FluentResourceLoader
+from fluent.runtime import FluentLocalization, FluentResourceLoader, resolver
 
 SUPPORTED_LANGS: tuple[str, ...] = ("uz", "ru", "en")
 DEFAULT_LANG = "uz"
 RESOURCE_IDS = ["bot.ftl"]
+# fluent.runtime 0.4.0 caps an argument at 2500 characters; longer ones render as {???}.
+resolver.MAX_PART_LENGTH = 1_000_000
 _LOADER = FluentResourceLoader(str(Path(__file__).parent / "locales" / "{locale}"))
 
 

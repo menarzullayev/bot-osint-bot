@@ -10,7 +10,18 @@ from osint_bot.i18n import normalize_lang, t
 from osint_bot.infrastructure.config import require_telegram_credentials, settings
 from osint_bot.infrastructure.context_kurigram import log_context
 from osint_bot.infrastructure.database.engine import dispose_database
-from osint_bot.infrastructure.observability import ProbeServer, configure_logging, init_sentry
+from osint_bot.infrastructure.heartbeat import (
+    LISTENER_SLUG,
+    Readiness,
+    start_heartbeat,
+    stop_heartbeat,
+)
+from osint_bot.infrastructure.observability import (
+    LAST_TELEGRAM_SUCCESS,
+    ProbeServer,
+    configure_logging,
+    init_sentry,
+)
 from osint_bot.infrastructure.userbot_client import create_userbot_client
 from osint_bot.modules.stories.application.story_monitor import story_monitor
 from osint_bot.modules.stories.domain.story_commands import (
@@ -28,6 +39,16 @@ _idle: Callable[[], Awaitable[None]] = idle
 
 app = create_userbot_client("saved_messages_listener")
 _monitor_task: asyncio.Task[None] | None = None
+
+
+PULSE_TIMEOUT_S = 10.0
+
+
+async def telegram_pulse(client: Client) -> None:
+    """get_me keeps the Telegram timestamp fresh; a hang must not stop the heartbeat loop."""
+    async with asyncio.timeout(PULSE_TIMEOUT_S):
+        await client.get_me()
+    LAST_TELEGRAM_SUCCESS.set_to_current_time()
 
 
 async def _format_list(lang: str) -> str:
@@ -151,19 +172,25 @@ def start_listener() -> None:
     configure_logging(settings.log_level, log_format=settings.log_format)
     init_sentry(settings.sentry_dsn, settings.environment)
     logger.info("Saved Messages listener ishga tushmoqda")
-    probes = ProbeServer(settings.probe_port_listener)
+    state = Readiness(needs_telegram=True)
+    probes = ProbeServer(settings.probe_port_listener, ready_check=lambda: state.ready)
     probes.start()
+    key = settings.hc_ping_key.get_secret_value() if settings.hc_ping_key else ""
 
     async def _main() -> None:
         await app.start()
-        probes.set_ready(True)
+
+        async def pulse() -> None:
+            await telegram_pulse(app)
+
+        heartbeat_task = start_heartbeat(key, LISTENER_SLUG, state=state, pulse=pulse)
         # Monitorni darhol yoqamiz — Saved Messages buyrug'iga bog'liq emas (restart-safe)
         await _ensure_monitor(app)
         logger.info("Listener ulandi va story monitor avtomatik ishga tushdi.")
         try:
             await _idle()
         finally:
-            probes.set_ready(False)
+            await stop_heartbeat(heartbeat_task)
             await app.stop()
             await dispose_database()
             probes.stop()

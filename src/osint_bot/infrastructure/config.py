@@ -6,7 +6,7 @@ nothing here reads a secret from a file in git.
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root is three levels above this file's package directory (src/osint_bot/infrastructure).
@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     log_format: str = "json"  # "console" only for local runs (0008.78)
     probe_port_api: int = Field(default=9100, ge=1, le=65535)
     probe_port_listener: int = Field(default=9101, ge=1, le=65535)
+    # Healthchecks.io ping key (0008.11b). Empty: the heartbeat loop runs but sends nothing.
+    hc_ping_key: SecretStr | None = None
 
     # Mini App API auth (0008.60): initData max age and per-user request budget per minute.
     miniapp_init_data_max_age_sec: int = Field(default=3600, ge=60)

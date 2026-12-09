@@ -18,9 +18,13 @@ def _get(probe: ProbeServer, path: str) -> tuple[int, bytes]:
         conn.close()
 
 
+READY = {"value": False}
+
+
 @pytest.fixture
 def probe() -> ProbeServer:
-    server = ProbeServer(0)  # port 0: the OS picks a free loopback port
+    READY["value"] = False
+    server = ProbeServer(0, ready_check=lambda: READY["value"])  # port 0: the OS picks a free port
     server.start()
     yield server
     server.stop()
@@ -38,9 +42,9 @@ def test_health_is_always_ok(probe: ProbeServer) -> None:
 
 def test_ready_is_503_until_the_process_says_ready(probe: ProbeServer) -> None:
     assert _get(probe, "/ready")[0] == 503
-    probe.set_ready(True)
+    READY["value"] = True
     assert _get(probe, "/ready")[0] == 200
-    probe.set_ready(False)
+    READY["value"] = False
     assert _get(probe, "/ready")[0] == 503
 
 
